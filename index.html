@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Play 9x9 Go against a small neural network and watch it learn through self-play."
+    />
+    <title>GoLab — Play, train, understand</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./src/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to the lab</a>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="GoLab home">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </span>
+        <span>Go<span>Lab</span></span>
+      </a>
+      <nav class="view-tabs" aria-label="GoLab sections" role="tablist">
+        <button
+          id="play-tab"
+          class="view-tab is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="play-view"
+          data-view="play"
+        >
+          01 &nbsp;Play
+        </button>
+        <button
+          id="training-tab"
+          class="view-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="training-view"
+          data-view="training"
+        >
+          02 &nbsp;Train &amp; see
+        </button>
+      </nav>
+      <div class="header-model" title="The model currently used by the Go opponent">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="header-model-state">Model loading</span>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section
+        id="play-view"
+        class="app-view"
+        role="tabpanel"
+        aria-labelledby="play-tab"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Learn by playing</p>
+            <h1>A small board.<br />A visible <em>mind.</em></h1>
+          </div>
+          <div class="heading-aside">
+            <p>
+              Play 9×9 Go against the trained policy. Then switch to the
+              training lab to see how every move, reward, and update shaped it.
+            </p>
+            <button class="text-link" type="button" data-open-training>
+              Open the training lab <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="play-layout">
+          <article class="board-card panel">
+            <div class="board-card-head">
+              <div>
+                <p class="panel-kicker">Your game</p>
+                <h2 id="game-turn-title">Black to play</h2>
+              </div>
+              <div class="game-position">
+                <span id="game-move-number">Move 0</span>
+                <span aria-hidden="true">/</span>
+                <span>9 × 9</span>
+              </div>
+            </div>
+
+            <div class="board-frame">
+              <div class="board-axis board-axis-top" id="column-labels" aria-hidden="true"></div>
+              <div class="board-axis board-axis-side" id="row-labels" aria-hidden="true"></div>
+              <div
+                id="play-board"
+                class="go-board"
+                role="grid"
+                aria-label="Nine by nine Go board"
+              ></div>
+            </div>
+
+            <div class="board-footer">
+              <div class="capture-summary" aria-live="polite">
+                <span><i class="stone-dot black-dot"></i>Black <b id="black-captures">0</b></span>
+                <span><i class="stone-dot white-dot"></i>White <b id="white-captures">0</b></span>
+              </div>
+              <div class="board-actions">
+                <button id="undo-button" class="button button-ghost" type="button" disabled>Undo</button>
+                <button id="pass-button" class="button button-ghost" type="button">Pass</button>
+                <button id="new-game-button" class="button button-dark" type="button">New game</button>
+              </div>
+            </div>
+          </article>
+
+          <aside class="play-sidebar">
+            <section class="panel policy-card">
+              <div class="panel-heading-row">
+                <div>
+                  <p class="panel-kicker">Policy lens</p>
+                  <h2>What the network sees</h2>
+                </div>
+                <span class="mini-badge" id="policy-model-games">0 games</span>
+              </div>
+
+              <div class="value-readout">
+                <div class="value-labels">
+                  <span>Current player’s estimate</span>
+                  <strong id="policy-value-label">Even</strong>
+                </div>
+                <div
+                  class="value-track"
+                  role="meter"
+                  aria-label="Network value estimate"
+                  aria-valuemin="-1"
+                  aria-valuemax="1"
+                  aria-valuenow="0"
+                  id="value-meter"
+                >
+                  <span class="value-center"></span>
+                  <span class="value-fill" id="policy-value-fill"></span>
+                </div>
+                <div class="value-scale"><span>likely loses</span><span>likely wins</span></div>
+              </div>
+
+              <div class="candidate-block">
+                <div class="subhead">
+                  <h3>Top legal moves</h3>
+                  <span>policy probability</span>
+                </div>
+                <ol id="move-candidates" class="candidate-list"></ol>
+              </div>
+
+              <div class="hint-box">
+                <span class="hint-icon" aria-hidden="true">?</span>
+                <p id="policy-explanation">
+                  The board has been encoded from the current player’s view.
+                  Brighter points carry a larger probability.
+                </p>
+              </div>
+            </section>
+
+            <section class="panel setup-card">
+              <div class="panel-heading-row">
+                <div>
+                  <p class="panel-kicker">Game setup</p>
+                  <h2>Choose your stones</h2>
+                </div>
+              </div>
+              <div class="color-choice" role="radiogroup" aria-label="Choose your color">
+                <button class="color-option is-selected" type="button" role="radio" aria-checked="true" data-human-color="1">
+                  <i class="stone-dot black-dot"></i>
+                  Play black
+                  <span>first move</span>
+                </button>
+                <button class="color-option" type="button" role="radio" aria-checked="false" data-human-color="2">
+                  <i class="stone-dot white-dot"></i>
+                  Play white
+                  <span>+ 6.5 komi</span>
+                </button>
+              </div>
+              <button class="button button-outline button-full" id="hint-button" type="button">
+                Explain this position
+              </button>
+            </section>
+
+            <details class="panel rules-card">
+              <summary>
+                <span>
+                  <small>Need a reminder?</small>
+                  Rules in 30 seconds
+                </span>
+                <span aria-hidden="true">+</span>
+              </summary>
+              <div class="rules-copy">
+                <p><b>Goal:</b> surround more intersections than the other player.</p>
+                <p><b>Capture:</b> remove a group after its last liberty is filled.</p>
+                <p><b>Ko:</b> a move cannot immediately recreate the previous board.</p>
+                <p><b>End:</b> pass twice; territory and komi decide the result.</p>
+              </div>
+            </details>
+          </aside>
+        </div>
+      </section>
+
+      <section
+        id="training-view"
+        class="app-view"
+        role="tabpanel"
+        aria-labelledby="training-tab"
+        hidden
+      >
+        <div class="section-heading training-heading">
+          <div>
+            <p class="eyebrow">Neural self-play laboratory</p>
+            <h1>See a network<br /><em>learn to play.</em></h1>
+          </div>
+          <div class="heading-aside training-controls">
+            <p>
+              No stored grandmaster games. The network plays both colors,
+              receives the result, then updates the same weights it will use
+              against you.
+            </p>
+            <div class="training-button-row">
+              <button id="start-training-button" class="button button-accent" type="button">
+                <span aria-hidden="true">▶</span> Start self-play
+              </button>
+              <button id="pause-training-button" class="button button-ghost" type="button" disabled>
+                Pause
+              </button>
+              <button id="step-game-button" class="button button-ghost" type="button">
+                Next game
+              </button>
+              <label class="speed-control">
+                <span>Speed</span>
+                <select id="training-speed" aria-label="Training playback speed">
+                  <option value="slow">Classroom</option>
+                  <option value="normal" selected>1×</option>
+                  <option value="fast">4×</option>
+                  <option value="turbo">Turbo</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="metric-grid" aria-label="Training metrics">
+          <article class="metric-card">
+            <span>Self-play games</span>
+            <strong id="metric-games">0</strong>
+            <small id="metric-run-status">ready to learn</small>
+          </article>
+          <article class="metric-card">
+            <span>Positions trained</span>
+            <strong id="metric-moves">0</strong>
+            <small id="metric-avg-length">0 moves / game</small>
+          </article>
+          <article class="metric-card metric-highlight">
+            <span>vs. random legal play</span>
+            <strong id="metric-win-rate">—</strong>
+            <small id="metric-win-sample">12 fixed-seed games</small>
+          </article>
+          <article class="metric-card">
+            <span>Change since game 0</span>
+            <strong id="metric-improvement">—</strong>
+            <small id="metric-improvement-detail">waiting for a baseline</small>
+          </article>
+        </div>
+
+        <div class="training-grid">
+          <article class="panel network-card">
+            <div class="panel-heading-row">
+              <div>
+                <p class="panel-kicker">Inside one forward pass</p>
+                <h2>Position → hidden pattern → decision</h2>
+              </div>
+              <div class="live-indicator" id="training-live-indicator">
+                <span></span> idle
+              </div>
+            </div>
+
+            <div class="network-layout">
+              <div class="network-visual">
+                <svg
+                  id="network-svg"
+                  class="network-svg"
+                  viewBox="0 0 720 320"
+                  role="img"
+                  aria-label="A simplified diagram of the policy-value neural network"
+                ></svg>
+                <div class="network-caption">
+                  <span>409 board features</span>
+                  <span>24 learned patterns</span>
+                  <span>81 moves + pass / value</span>
+                </div>
+              </div>
+
+              <div class="training-position">
+                <div class="position-head">
+                  <h3 id="training-position-title">Waiting for a position</h3>
+                  <span id="training-value-pill">v = 0.00</span>
+                </div>
+                <div
+                  id="training-board"
+                  class="training-board"
+                  role="img"
+                  aria-label="Current self-play training position"
+                ></div>
+                <div class="heat-legend">
+                  <span><i class="legend-swatch low"></i>low policy</span>
+                  <span><i class="legend-swatch high"></i>high policy</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <aside class="panel narration-card">
+            <div class="lesson-step" id="lesson-step">Observe</div>
+            <p class="panel-kicker">What is happening now?</p>
+            <h2 id="narration-title">The lab is ready</h2>
+            <p id="narration-copy">
+              Start self-play to encode a fresh board. Each stone, liberty,
+              legal point, and capture clue becomes a number for the network.
+            </p>
+            <div class="equation" id="narration-equation">
+              board → numbers → hidden layer
+            </div>
+            <div class="teacher-question">
+              <span>Ask the class</span>
+              <p id="teacher-question">
+                If the network cannot yet know good moves, how should it choose
+                its first one?
+              </p>
+            </div>
+          </aside>
+        </div>
+
+        <ol class="learning-steps" aria-label="The learning loop">
+          <li class="is-current" data-learning-step="observe">
+            <span>1</span><div><b>Observe</b><small>Encode the board</small></div>
+          </li>
+          <li data-learning-step="choose">
+            <span>2</span><div><b>Choose</b><small>Sample the policy</small></div>
+          </li>
+          <li data-learning-step="play">
+            <span>3</span><div><b>Play</b><small>Build a self-play game</small></div>
+          </li>
+          <li data-learning-step="reward">
+            <span>4</span><div><b>Reward</b><small>Score the result</small></div>
+          </li>
+          <li data-learning-step="update">
+            <span>5</span><div><b>Update</b><small>Change the weights</small></div>
+          </li>
+        </ol>
+
+        <div class="chart-grid">
+          <article class="panel chart-card">
+            <div class="panel-heading-row">
+              <div>
+                <p class="panel-kicker">Did the update size shrink?</p>
+                <h2>Training loss</h2>
+              </div>
+              <div class="chart-legend">
+                <span><i class="legend-line policy"></i>policy</span>
+                <span><i class="legend-line value"></i>value</span>
+              </div>
+            </div>
+            <canvas id="loss-chart" width="720" height="260" aria-label="Policy and value loss by self-play game"></canvas>
+            <div class="reward-sparkline">
+              <div class="reward-sparkline-head">
+                <span>Terminal reward · Black perspective</span>
+                <span><i class="reward-key positive"></i>+1 win <i class="reward-key negative"></i>−1 loss</span>
+              </div>
+              <div
+                id="reward-bars"
+                class="reward-bars"
+                role="img"
+                aria-label="Terminal reward for the latest self-play games"
+              ></div>
+            </div>
+            <p class="chart-note">
+              Policy loss is signed in reinforcement learning; a large jump or
+              a negative value is a useful moment to inspect, not an automatic
+              failure.
+            </p>
+          </article>
+          <article class="panel chart-card">
+            <div class="panel-heading-row">
+              <div>
+                <p class="panel-kicker">Evidence, not a feeling</p>
+                <h2>Win rate vs. baseline</h2>
+              </div>
+              <span class="mini-badge">fixed random opponent</span>
+            </div>
+            <canvas id="win-chart" width="720" height="260" aria-label="Evaluation win rate versus a random legal baseline by training game"></canvas>
+            <p class="chart-note">
+              Evaluation is separate from training and runs every 10 games.
+              Twelve games can be noisy, so watch the shape rather than one
+              point.
+            </p>
+          </article>
+        </div>
+
+        <div class="lab-bottom-grid">
+          <article class="panel recent-card">
+            <div class="panel-heading-row">
+              <div>
+                <p class="panel-kicker">A rolling memory</p>
+                <h2>Recent self-play games</h2>
+              </div>
+              <span id="recent-game-count" class="mini-badge">0 recorded</span>
+            </div>
+            <div class="recent-table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Game</th><th>Winner</th><th>Moves</th><th>Policy loss</th><th>Value loss</th></tr>
+                </thead>
+                <tbody id="recent-games-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel checkpoint-card">
+            <p class="panel-kicker">Take the experiment with you</p>
+            <h2>Checkpoint controls</h2>
+            <p>
+              The browser stores the latest weights locally. Export them to
+              inspect the parameters, seed, loss history, and evaluation.
+            </p>
+            <div class="seed-row">
+              <label for="training-seed">Reset seed</label>
+              <input id="training-seed" type="number" value="2026" step="1" />
+            </div>
+            <div class="checkpoint-actions">
+              <button id="export-checkpoint-button" class="button button-dark" type="button">Export JSON</button>
+              <button id="load-demo-button" class="button button-ghost" type="button">Load 40-game demo</button>
+              <button id="reset-training-button" class="button button-danger" type="button">Reset network</button>
+            </div>
+            <dl class="model-facts">
+              <div><dt>Architecture</dt><dd id="model-architecture">409 → 24 → 83</dd></div>
+              <div><dt>Parameters</dt><dd id="model-parameter-count">—</dd></div>
+              <div><dt>Checkpoint</dt><dd id="model-checkpoint-label">not loaded</dd></div>
+            </dl>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <footer class="site-footer">
+      <p>GoLab is a classroom model, not a professional Go engine.</p>
+      <p>9×9 · area scoring · 6.5 komi · local-first</p>
+    </footer>
+  </body>
+</html>
